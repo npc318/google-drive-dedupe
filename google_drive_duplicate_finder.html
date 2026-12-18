@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drive Dedupe — Google Drive Duplicate File Finder</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Google Identity Services (OAuth 2.0) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <!-- Layers / Duplicate Icon -->
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">Drive Dedupe</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Find &amp; clean duplicate filenames in Google Drive</p>
+                </div>
+            </div>
+
+            <!-- Right Controls -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Mode Badge -->
+                <span id="modeBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    Demo Mode
+                </span>
+
+                <!-- Connection Status -->
+                <div id="authStatusPill" class="hidden items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="authUserEmail" class="max-w-[140px] truncate">Connected</span>
+                </div>
+
+                <!-- Setup Guide Button -->
+                <button id="openGuideBtn" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span class="hidden sm:inline">Setup Guide</span>
+                </button>
+
+                <!-- Sign Out / Exit Demo Button -->
+                <button id="disconnectBtn" type="button" class="hidden px-3 py-2 text-xs sm:text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                    Disconnect
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Step 1: Connect / Setup Card -->
+        <section id="connectionSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-6 sm:p-8">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div class="space-y-2 max-w-xl">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+                            <span>Client-Side Only</span>
+                            <span class="text-blue-300">&bull;</span>
+                            <span>100% Private</span>
+                        </div>
+                        <h2 class="text-2xl font-bold text-slate-900">Connect to your Google Drive</h2>
+                        <p class="text-sm text-slate-600 leading-relaxed">
+                            Your browser communicates directly with the Google Drive API. No files or tokens ever leave your device. Enter your Google OAuth 2.0 Client ID below, or try the interactive Demo Mode first.
+                        </p>
+                    </div>
+                    <div class="shrink-0">
+                        <button id="startDemoBtn" type="button" class="w-full md:w-auto px-5 py-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-semibold text-sm transition-all flex items-center justify-center gap-2 shadow-sm">
+                            <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Try Demo Mode
+                        </button>
+                    </div>
+                </div>
+
+                <!-- OAuth Client ID Input -->
+                <div class="mt-6 pt-6 border-t border-slate-100">
+                    <label for="clientIdInput" class="block text-sm font-medium text-slate-700 mb-2">
+                        Google OAuth 2.0 Client ID
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input
+                            id="clientIdInput"
+                            type="text"
+                            placeholder="1234567890-abcdefghijklmnopqrstuvwxyz.apps.googleusercontent.com"
+                            class="flex-1 px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-slate-50 focus:bg-white"
+                        />
+                        <button
+                            id="connectGoogleBtn"
+                            type="button"
+                            class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#fff"/>
+                                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff" fill-opacity="0.85"/>
+                                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#fff" fill-opacity="0.7"/>
+                                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff" fill-opacity="0.9"/>
+                            </svg>
+                            Sign in with Google
+                        </button>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-500">
+                        Need a Client ID? Click <button id="inlineGuideLink" type="button" class="text-blue-600 hover:underline font-medium">Setup Guide</button> for 3-minute instructions. Your Client ID is saved locally in your browser.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2: Folder Scanner Card (Visible once connected or in Demo Mode) -->
+        <section id="scannerSection" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Select Google Drive Folder</h2>
+                    <p class="text-xs text-slate-500">Paste a Google Drive folder link or its Folder ID to scan for duplicate filenames.</p>
+                </div>
+                <span id="activeFolderBadge" class="hidden text-xs font-medium px-3 py-1 rounded-full bg-slate-100 text-slate-700 self-start sm:self-auto"></span>
+            </div>
+
+            <div class="flex flex-col md:flex-row gap-3">
+                <div class="relative flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                        </svg>
+                    </div>
+                    <input
+                        id="folderInput"
+                        type="text"
+                        placeholder="https://drive.google.com/drive/folders/1aBcDeFgHiJkLmNoPqRsTuVwXyZ or Folder ID"
+                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                    />
+                </div>
+                <button
+                    id="scanBtn"
+                    type="button"
+                    class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+                >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    Scan Folder
+                </button>
+            </div>
+
+            <!-- Scan Options -->
+            <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-600">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="recursiveCheckbox" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" checked />
+                    <span>Include subfolders</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="caseInsensitiveCheckbox" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+                    <span>Ignore uppercase/lowercase differences</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input id="matchCopySuffixCheckbox" type="checkbox" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500" checked />
+                    <span>Match &ldquo;(1)&rdquo; copies (e.g., <span class="font-mono text-xs text-slate-500">file (1).pdf</span>)</span>
+                </label>
+            </div>
+
+            <!-- Progress Indicator -->
+            <div id="scanProgressContainer" class="hidden mt-5 pt-5 border-t border-slate-100">
+                <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-2">
+                    <span id="scanProgressText" class="flex items-center gap-2">
+                        <svg class="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        Scanning Google Drive folder...
+                    </span>
+                    <span id="scanCountText">0 files scanned</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="scanProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-300 w-1/3"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 3: Results Dashboard (Visible after scan) -->
+        <section id="resultsSection" class="hidden space-y-6">
+
+            <!-- Summary Stats -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Total Files Scanned</p>
+                    <p id="statTotalFiles" class="mt-1 text-2xl font-bold text-slate-900">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Duplicate Groups</p>
+                    <p id="statDuplicateGroups" class="mt-1 text-2xl font-bold text-amber-600">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Redundant Copies</p>
+                    <p id="statRedundantFiles" class="mt-1 text-2xl font-bold text-slate-900">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Selected to Remove</p>
+                    <p class="mt-1 text-2xl font-bold text-rose-600">
+                        <span id="statSelectedCount">0</span>
+                        <span id="statSelectedSize" class="text-xs font-medium text-slate-400">(0 B)</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Action Toolbar -->
+            <div id="actionToolbar" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Smart Selection Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Auto-Select:</span>
+                    <button id="selectKeepNewestBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                        Keep Newest
+                    </button>
+                    <button id="selectKeepOldestBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                        Keep Oldest
+                    </button>
+                    <button id="selectKeepLargestBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">
+                        Keep Largest
+                    </button>
+                    <button id="clearSelectionBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors">
+                        Clear
+                    </button>
+                </div>
+
+                <!-- Search & Delete -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div class="relative">
+                        <input
+                            id="filterResultsInput"
+                            type="text"
+                            placeholder="Filter filenames..."
+                            class="w-full sm:w-52 pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                        />
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                    <button
+                        id="deleteSelectedBtn"
+                        type="button"
+                        disabled
+                        class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-semibold text-xs sm:text-sm transition-all shadow-sm flex items-center justify-center gap-2 disabled:cursor-not-allowed"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        <span>Delete Selected (<span id="deleteBtnCount">0</span>)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Duplicate Groups Container -->
+            <div id="duplicateGroupsList" class="space-y-4">
+                <!-- Populated dynamically -->
+            </div>
+
+            <!-- Empty State (No Duplicates Found) -->
+            <div id="noDuplicatesState" class="hidden bg-white rounded-2xl border border-slate-200 p-12 text-center">
+                <div class="w-14 h-14 mx-auto rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">No duplicate filenames found!</h3>
+                <p class="mt-1 text-sm text-slate-500 max-w-md mx-auto">
+                    Your selected folder looks clean. Every file scanned has a unique filename.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-6 text-center text-xs text-slate-400 border-t border-slate-200/70 bg-white mt-auto">
+        Drive Dedupe &bull; Runs entirely in your browser using Google Drive API v3 &bull; Files are moved to Trash by default for safety.
+    </footer>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-5">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Confirm File Removal</h3>
+                    <p id="deleteModalSummary" class="mt-1 text-sm text-slate-600">
+                        You are about to remove selected duplicate files.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Deletion Mode Toggle -->
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2.5">
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="radio" name="deleteMethod" value="trash" checked class="mt-1 text-blue-600 focus:ring-blue-500" />
+                    <div>
+                        <span class="block text-sm font-semibold text-slate-900">Move to Google Drive Trash (Recommended)</span>
+                        <span class="block text-xs text-slate-500">Recoverable for 30 days in your Google Drive Trash.</span>
+                    </div>
+                </label>
+                <label class="flex items-start gap-3 cursor-pointer pt-2 border-t border-slate-200">
+                    <input type="radio" name="deleteMethod" value="permanent" class="mt-1 text-rose-600 focus:ring-rose-500" />
+                    <div>
+                        <span class="block text-sm font-semibold text-rose-700">Permanently Delete</span>
+                        <span class="block text-xs text-slate-500">Skips Trash. This action cannot be undone.</span>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Warning if all copies of a file are selected -->
+            <div id="allCopiesWarning" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span><strong>Heads up:</strong> You have selected <em>all</em> copies of at least one filename. Proceeding will leave zero copies of that file.</span>
+            </div>
+
+            <!-- Deletion Progress Bar (Shown while executing) -->
+            <div id="deleteProgressArea" class="hidden space-y-2">
+                <div class="flex justify-between text-xs font-medium text-slate-600">
+                    <span id="deleteProgressLabel">Removing files...</span>
+                    <span id="deleteProgressCounter">0 / 0</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="deleteProgressBar" class="h-full bg-rose-600 transition-all duration-200" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button id="cancelDeleteBtn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+                    Cancel
+                </button>
+                <button id="confirmDeleteBtn" type="button" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors">
+                    Remove Files
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Setup Guide Modal -->
+    <div id="guideModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-slate-200 space-y-5">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold text-slate-900">How to Get a Google OAuth Client ID</h3>
+                <button id="closeGuideBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <ol class="space-y-4 text-sm text-slate-600 list-decimal list-inside">
+                <li>
+                    Go to the <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" class="text-blue-600 font-medium hover:underline">Google Cloud Console</a> and create a new project (or select an existing one).
+                </li>
+                <li>
+                    In the sidebar, go to <strong>APIs &amp; Services &rarr; Library</strong>, search for <strong>Google Drive API</strong>, and click <strong>Enable</strong>.
+                </li>
+                <li>
+                    Go to <strong>APIs &amp; Services &rarr; OAuth consent screen</strong>, choose <strong>External</strong>, fill in an app name and your email, and add your own Google email under <strong>Test users</strong>.
+                </li>
+                <li>
+                    Go to <strong>APIs &amp; Services &rarr; Credentials</strong>, click <strong>+ Create Credentials &rarr; OAuth client ID</strong>, and choose <strong>Web application</strong>.
+                </li>
+                <li>
+                    Under <strong>Authorized JavaScript origins</strong>, add the URL where you are hosting or opening this file (for example: <code id="currentOriginCode" class="px-1.5 py-0.5 bg-slate-100 rounded text-xs text-slate-800">http://localhost:8000</code>).
+                </li>
+                <li>
+                    Copy the generated <strong>Client ID</strong> and paste it into Drive Dedupe!
+                </li>
+            </ol>
+            <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-100 text-xs text-blue-800">
+                <strong>Tip:</strong> If you open this HTML file directly from your computer (<code class="font-mono">file://</code>), Google OAuth requires a local web server (like <code class="font-mono">npx serve</code> or <code class="font-mono">python3 -m http.server 8000</code>) so there is a valid <code class="font-mono">http://localhost</code> origin.
+            </div>
+            <div class="flex justify-end">
+                <button id="doneGuideBtn" type="button" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
+                    Got it
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <script>
+        /**
+         * Drive Dedupe - Client-Side Google Drive Duplicate File Finder
+         * Handles OAuth 2.0 via Google Identity Services, Google Drive API v3 calls,
+         * duplicate detection (including "(1)" copies), smart selection, safe Trash deletion,
+         * and a built-in Demo Mode.
+         */
+
+        // =========================================================================
+        // 1. Application State
+        // =========================================================================
+        const state = {
+            mode: 'disconnected', // 'disconnected' | 'google' | 'demo'
+            accessToken: null,
+            tokenClient: null,
+            userEmail: '',
+            currentFolderId: '',
+            currentFolderName: '',
+            allScannedFiles: [],     // Flat list of all files found in the scan
+            duplicateGroups: [],     // Array of { key, displayName, files: [] }
+            selectedFileIds: new Set(),
+            filterText: '',
+            isScanning: false,
+            isDeleting: false,
+            demoFilesStore: []       // Mutable store for Demo Mode
+        };
+
+        const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email';
+        const STORAGE_CLIENT_ID_KEY = 'drive_dedupe_google_client_id';
+
+        // =========================================================================
+        // 2. DOM Elements
+        // =========================================================================
+        const el = {
+            modeBadge: document.getElementById('modeBadge'),
+            authStatusPill: document.getElementById('authStatusPill'),
+            authUserEmail: document.getElementById('authUserEmail'),
+            disconnectBtn: document.getElementById('disconnectBtn'),
+            connectionSection: document.getElementById('connectionSection'),
+            scannerSection: document.getElementById('scannerSection'),
+            resultsSection: document.getElementById('resultsSection'),
+            clientIdInput: document.getElementById('clientIdInput'),
+            connectGoogleBtn: document.getElementById('connectGoogleBtn'),
+            startDemoBtn: document.getElementById('startDemoBtn'),
+            folderInput: document.getElementById('folderInput'),
+            scanBtn: document.getElementById('scanBtn'),
+            activeFolderBadge: document.getElementById('activeFolderBadge'),
+            recursiveCheckbox: document.getElementById('recursiveCheckbox'),
+            caseInsensitiveCheckbox: document.getElementById('caseInsensitiveCheckbox'),
+            matchCopySuffixCheckbox: document.getElementById('matchCopySuffixCheckbox'),
+            scanProgressContainer: document.getElementById('scanProgressContainer'),
+            scanProgressText: document.getElementById('scanProgressText'),
+            scanCountText: document.getElementById('scanCountText'),
+            scanProgressBar: document.getElementById('scanProgressBar'),
+            statTotalFiles: document.getElementById('statTotalFiles'),
+            statDuplicateGroups: document.getElementById('statDuplicateGroups'),
+            statRedundantFiles: document.getElementById('statRedundantFiles'),
+            statSelectedCount: document.getElementById('statSelectedCount'),
+            statSelectedSize: document.getElementById('statSelectedSize'),
+            actionToolbar: document.getElementById('actionToolbar'),
+            selectKeepNewestBtn: document.getElementById('selectKeepNewestBtn'),
+            selectKeepOldestBtn: document.getElementById('selectKeepOldestBtn'),
+            selectKeepLargestBtn: document.getElementById('selectKeepLargestBtn'),
+            clearSelectionBtn: document.getElementById('clearSelectionBtn'),
+            filterResultsInput: document.getElementById('filterResultsInput'),
+            deleteSelectedBtn: document.getElementById('deleteSelectedBtn'),
+            deleteBtnCount: document.getElementById('deleteBtnCount'),
+            duplicateGroupsList: document.getElementById('duplicateGroupsList'),
+            noDuplicatesState: document.getElementById('noDuplicatesState'),
+            deleteModal: document.getElementById('deleteModal'),
+            deleteModalSummary: document.getElementById('deleteModalSummary'),
+            allCopiesWarning: document.getElementById('allCopiesWarning'),
+            deleteProgressArea: document.getElementById('deleteProgressArea'),
+            deleteProgressLabel: document.getElementById('deleteProgressLabel'),
+            deleteProgressCounter: document.getElementById('deleteProgressCounter'),
+            deleteProgressBar: document.getElementById('deleteProgressBar'),
+            cancelDeleteBtn: document.getElementById('cancelDeleteBtn'),
+            confirmDeleteBtn: document.getElementById('confirmDeleteBtn'),
+            guideModal: document.getElementById('guideModal'),
+            openGuideBtn: document.getElementById('openGuideBtn'),
+            inlineGuideLink: document.getElementById('inlineGuideLink'),
+            closeGuideBtn: document.getElementById('closeGuideBtn'),
+            doneGuideBtn: document.getElementById('doneGuideBtn'),
+            currentOriginCode: document.getElementById('currentOriginCode'),
+            toastContainer: document.getElementById('toastContainer')
+        };
+
+        // =========================================================================
+        // 3. Utility Helpers
+        // =========================================================================
+
+        /**
+         * Safely escapes HTML special characters to prevent XSS when rendering filenames.
+         */
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /**
+         * Formats a byte count into a human-readable string (e.g., "2.4 MB").
+         */
+        function formatBytes(bytes) {
+            const num = Number(bytes) || 0;
+            if (num === 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            const idx = Math.min(Math.floor(Math.log(num) / Math.log(1024)), units.length - 1);
+            const val = num / Math.pow(1024, idx);
+            return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
+        }
+
+        /**
+         * Formats an ISO date string into a readable local date/time.
+         */
+        function formatDate(isoString) {
+            if (!isoString) return 'Unknown date';
+            try {
+                const d = new Date(isoString);
+                return d.toLocaleString(undefined, {
+                    year: 'numeric',
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch {
+                return isoString;
+            }
+        }
+
+        /**
+         * Displays a non-blocking toast notification.
+         */
+        function showToast(message, type = 'info') {
+            const palette = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-700 text-white border-emerald-600',
+                warning: 'bg-amber-600 text-white border-amber-500',
+                error: 'bg-rose-700 text-white border-rose-600'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 opacity-0 translate-y-2 ${palette[type] || palette.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            el.toastContainer.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        /**
+         * Extracts a Google Drive Folder ID from a full URL or raw ID string.
+         */
+        function extractFolderId(input) {
+            const trimmed = (input || '').trim();
+            if (!trimmed) return '';
+
+            // Match /folders/<id>
+            const folderPathMatch = trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+            if (folderPathMatch) return folderPathMatch[1];
+
+            // Match ?id=<id> or &id=<id>
+            const queryIdMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+            if (queryIdMatch) return queryIdMatch[1];
+
+            // Otherwise assume it's a raw folder ID (allow "root" too)
+            if (/^[a-zA-Z0-9_-]+$/.test(trimmed)) return trimmed;
+
+            return '';
+        }
+
+        /**
+         * Returns true if the filename ends with "(1)" either before the file extension
+         * (e.g., "Report (1).pdf", "Report(1).pdf") or at the very end (e.g., "Notes (1)").
+         */
+        function hasCopyOneSuffix(filename) {
+            if (!filename) return false;
+            if (/\s*\(1\)$/.test(filename)) return true;
+            const lastDot = filename.lastIndexOf('.');
+            if (lastDot > 0) {
+                const stem = filename.slice(0, lastDot);
+                return /\s*\(1\)$/.test(stem);
+            }
+            return false;
+        }
+
+        /**
+         * Strips a trailing "(1)" suffix (with optional preceding space) from the filename
+         * so "Report (1).pdf", "Report(1).pdf", and "Report.pdf (1)" match "Report.pdf".
+         */
+        function normalizeDuplicateName(filename, matchCopySuffix) {
+            if (!filename || !matchCopySuffix) return filename;
+
+            // Handle "(1)" at the very end (extensionless files or "file.pdf (1)")
+            if (/\s*\(1\)$/.test(filename)) {
+                return filename.replace(/\s*\(1\)$/, '');
+            }
+
+            // Handle "(1)" right before the file extension (e.g., "file (1).pdf")
+            const lastDot = filename.lastIndexOf('.');
+            if (lastDot > 0) {
+                const stem = filename.slice(0, lastDot);
+                const ext = filename.slice(lastDot);
+                return stem.replace(/\s*\(1\)$/, '') + ext;
+            }
+
+            return filename;
+        }
+
+        /**
+         * Returns a clean SVG badge icon based on MIME type.
+         */
+        function getFileTypeBadge(mimeType) {
+            const mt = (mimeType || '').toLowerCase();
+            if (mt.includes('pdf')) {
+                return `<span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 text-[10px] font-bold">PDF</span>`;
+            }
+            if (mt.includes('spreadsheet') || mt.includes('excel') || mt.includes('csv')) {
+                return `<span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 text-[10px] font-bold">XLS</span>`;
+            }
+            if (mt.includes('image')) {
+                return `<span class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 text-[10px] font-bold">IMG</span>`;
+            }
+            if (mt.includes('document') || mt.includes('word')) {
+                return `<span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 text-[10px] font-bold">DOC</span>`;
+            }
+            if (mt.includes('presentation') || mt.includes('powerpoint')) {
+                return `<span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 text-[10px] font-bold">PPT</span>`;
+            }
+            return `<span class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 text-[10px] font-bold">FILE</span>`;
+        }
+
+        // =========================================================================
+        // 4. Demo Mode Dataset & Simulation
+        // =========================================================================
+
+        /**
+         * Builds a realistic simulated Google Drive folder with exact duplicates,
+         * case-only duplicates, "(1)" copy duplicates, and unique files.
+         */
+        function createDemoDataset() {
+            const now = Date.now();
+            const day = 86400000;
+            return [
+                // Exact duplicates across subfolders
+                { id: 'demo_1', name: 'Q4_Financial_Report.pdf', mimeType: 'application/pdf', size: 2450120, modifiedTime: new Date(now - 1 * day).toISOString(), folderPath: 'Shared Workspace / Finance', webViewLink: '#', owners: [{ displayName: 'You' }] },
+                { id: 'demo_2', name: 'Q4_Financial_Report.pdf', mimeType: 'application/pdf', size: 2450120, modifiedTime: new Date(now - 9 * day).toISOString(), folderPath: 'Shared Workspace / Archive', webViewLink: '#', owners: [{ displayName: 'Alex Rivera' }] },
+                { id: 'demo_3', name: 'Q4_Financial_Report.pdf', mimeType: 'application/pdf', size: 2110400, modifiedTime: new Date(now - 21 * day).toISOString(), folderPath: 'Shared Workspace', webViewLink: '#', owners: [{ displayName: 'You' }] },
+
+                // Image duplicates
+                { id: 'demo_4', name: 'Product_Hero_Banner.png', mimeType: 'image/png', size: 5820900, modifiedTime: new Date(now - 3 * day).toISOString(), folderPath: 'Shared Workspace / Design', webViewLink: '#', owners: [{ displayName: 'Sarah Lee' }] },
+                { id: 'demo_5', name: 'Product_Hero_Banner.png', mimeType: 'image/png', size: 4100200, modifiedTime: new Date(now - 14 * day).toISOString(), folderPath: 'Shared Workspace / Marketing', webViewLink: '#', owners: [{ displayName: 'Sarah Lee' }] },
+
+                // Spreadsheet duplicates (including a case variant)
+                { id: 'demo_6', name: 'Client_Contacts.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 84200, modifiedTime: new Date(now - 4 * day).toISOString(), folderPath: 'Shared Workspace', webViewLink: '#', owners: [{ displayName: 'You' }] },
+                { id: 'demo_7', name: 'client_contacts.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 79100, modifiedTime: new Date(now - 18 * day).toISOString(), folderPath: 'Shared Workspace / Archive', webViewLink: '#', owners: [{ displayName: 'Jordan Kim' }] },
+
+                // "(1)" suffix duplicates
+                { id: 'demo_11', name: 'Roadmap_2027.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 320100, modifiedTime: new Date(now - 6 * day).toISOString(), folderPath: 'Shared Workspace', webViewLink: '#', owners: [{ displayName: 'You' }] },
+                { id: 'demo_15', name: 'Roadmap_2027 (1).docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 320100, modifiedTime: new Date(now - 2 * day).toISOString(), folderPath: 'Shared Workspace', webViewLink: '#', owners: [{ displayName: 'You' }] },
+
+                // Unique files
+                { id: 'demo_12', name: 'Brand_Guidelines_v3.pdf', mimeType: 'application/pdf', size: 8420000, modifiedTime: new Date(now - 12 * day).toISOString(), folderPath: 'Shared Workspace / Design', webViewLink: '#', owners: [{ displayName: 'Sarah Lee' }] },
+                { id: 'demo_13', name: 'Team_Offsite_Notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 45200, modifiedTime: new Date(now - 5 * day).toISOString(), folderPath: 'Shared Workspace', webViewLink: '#', owners: [{ displayName: 'Alex Rivera' }] },
+                { id: 'demo_14', name: 'Investor_Deck_2027.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: 12400000, modifiedTime: new Date(now - 7 * day).toISOString(), folderPath: 'Shared Workspace / Finance', webViewLink: '#', owners: [{ displayName: 'You' }] }
+            ];
+        }
+
+        /**
+         * Activates Demo Mode and triggers an initial demo scan.
+         */
+        function startDemoMode() {
+            state.mode = 'demo';
+            state.demoFilesStore = createDemoDataset();
+            state.currentFolderId = 'demo-shared-workspace';
+            state.currentFolderName = 'Shared Workspace';
+
+            el.connectionSection.classList.add('hidden');
+            el.scannerSection.classList.remove('hidden');
+            el.modeBadge.classList.remove('hidden');
+            el.modeBadge.classList.add('inline-flex');
+            el.disconnectBtn.classList.remove('hidden');
+            el.folderInput.value = 'https://drive.google.com/drive/folders/demo-shared-workspace';
+
+            showToast('Demo Mode active — scanning simulated Drive folder.', 'info');
+            handleScanFolder();
+        }
+
+        // =========================================================================
+        // 5. Google OAuth 2.0 & Drive API v3 Integration
+        // =========================================================================
+
+        /**
+         * Initiates Google OAuth 2.0 Implicit Token Flow via Google Identity Services.
+         */
+        function connectGoogleDrive() {
+            const clientId = el.clientIdInput.value.trim();
+            if (!clientId) {
+                showToast('Please enter your Google OAuth 2.0 Client ID first.', 'warning');
+                el.clientIdInput.focus();
+                return;
+            }
+
+            if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+                showToast('Google Identity Services script is still loading. Please try again in a moment.', 'error');
+                return;
+            }
+
+            try {
+                localStorage.setItem(STORAGE_CLIENT_ID_KEY, clientId);
+            } catch {
+                // Ignore storage quota / privacy mode errors
+            }
+
+            try {
+                state.tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: clientId,
+                    scope: DRIVE_SCOPES,
+                    callback: async (tokenResponse) => {
+                        if (tokenResponse.error) {
+                            showToast(`Google sign-in failed: ${tokenResponse.error}`, 'error');
+                            return;
+                        }
+                        state.accessToken = tokenResponse.access_token;
+                        state.mode = 'google';
+
+                        await fetchUserEmail();
+
+                        el.connectionSection.classList.add('hidden');
+                        el.scannerSection.classList.remove('hidden');
+                        el.authStatusPill.classList.remove('hidden');
+                        el.authStatusPill.classList.add('inline-flex');
+                        el.authUserEmail.textContent = state.userEmail || 'Connected';
+                        el.disconnectBtn.classList.remove('hidden');
+
+                        showToast('Connected to Google Drive!', 'success');
+                    }
+                });
+
+                state.tokenClient.requestAccessToken({ prompt: 'consent' });
+            } catch (err) {
+                showToast(`Unable to start Google OAuth: ${err.message}`, 'error');
+            }
+        }
+
+        /**
+         * Fetches the authenticated user's email address for display in the header.
+         */
+        async function fetchUserEmail() {
+            try {
+                const res = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+                    headers: { Authorization: `Bearer ${state.accessToken}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    state.userEmail = data.email || 'Google Drive';
+                }
+            } catch {
+                state.userEmail = 'Google Drive';
+            }
+        }
+
+        /**
+         * Wrapper around fetch for Google Drive API v3 calls with auth header and error handling.
+         */
+        async function driveApiFetch(url, options = {}) {
+            const res = await fetch(url, {
+                ...options,
+                headers: {
+                    Authorization: `Bearer ${state.accessToken}`,
+                    ...(options.headers || {})
+                }
+            });
+
+            if (res.status === 401) {
+                throw new Error('Your Google session expired. Please disconnect and sign in again.');
+            }
+            if (!res.ok) {
+                let errMsg = `Google Drive API error (${res.status})`;
+                try {
+                    const errBody = await res.json();
+                    if (errBody && errBody.error && errBody.error.message) {
+                        errMsg = errBody.error.message;
+                    }
+                } catch {
+                    // Fallback to status message
+                }
+                throw new Error(errMsg);
+            }
+            if (res.status === 204) return null;
+            return res.json();
+        }
+
+        /**
+         * Fetches metadata for the target folder to verify access and get its display name.
+         */
+        async function fetchFolderMetadata(folderId) {
+            const url = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id,name,mimeType&supportsAllDrives=true`;
+            const data = await driveApiFetch(url);
+            if (data.mimeType !== 'application/vnd.google-apps.folder') {
+                throw new Error('The provided link/ID is a file, not a Google Drive folder.');
+            }
+            return data;
+        }
+
+        /**
+         * Lists all non-trashed files inside a Google Drive folder (optionally recursively).
+         */
+        async function listDriveFolderFiles(rootFolderId, rootFolderName, includeSubfolders) {
+            const collectedFiles = [];
+            const queue = [{ id: rootFolderId, path: rootFolderName }];
+            const visited = new Set([rootFolderId]);
+
+            while (queue.length > 0) {
+                const current = queue.shift();
+                let pageToken = null;
+
+                do {
+                    const q = `'${current.id}' in parents and trashed = false`;
+                    const params = new URLSearchParams({
+                        q,
+                        fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime, webViewLink, owners(displayName))',
+                        pageSize: '1000',
+                        supportsAllDrives: 'true',
+                        includeItemsFromAllDrives: 'true'
+                    });
+                    if (pageToken) params.set('pageToken', pageToken);
+
+                    const data = await driveApiFetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`);
+                    const items = data.files || [];
+
+                    for (const item of items) {
+                        if (item.mimeType === 'application/vnd.google-apps.folder') {
+                            if (includeSubfolders && !visited.has(item.id)) {
+                                visited.add(item.id);
+                                queue.push({ id: item.id, path: `${current.path} / ${item.name}` });
+                            }
+                        } else {
+                            collectedFiles.push({
+                                id: item.id,
+                                name: item.name,
+                                mimeType: item.mimeType,
+                                size: Number(item.size) || 0,
+                                modifiedTime: item.modifiedTime,
+                                folderPath: current.path,
+                                webViewLink: item.webViewLink || `https://drive.google.com/file/d/${item.id}/view`,
+                                owners: item.owners || []
+                            });
+                        }
+                    }
+
+                    el.scanCountText.textContent = `${collectedFiles.length} file${collectedFiles.length === 1 ? '' : 's'} scanned`;
+                    pageToken = data.nextPageToken || null;
+                } while (pageToken);
+            }
+
+            return collectedFiles;
+        }
+
+        // =========================================================================
+        // 6. Scanning & Duplicate Detection
+        // =========================================================================
+
+        /**
+         * Orchestrates scanning either the simulated Demo folder or a real Google Drive folder.
+         */
+        async function handleScanFolder() {
+            if (state.isScanning) return;
+
+            const rawInput = el.folderInput.value.trim();
+            const folderId = extractFolderId(rawInput);
+
+            if (!folderId) {
+                showToast('Please paste a valid Google Drive folder URL or Folder ID.', 'warning');
+                el.folderInput.focus();
+                return;
+            }
+
+            state.isScanning = true;
+            state.selectedFileIds.clear();
+            el.scanBtn.disabled = true;
+            el.scanProgressContainer.classList.remove('hidden');
+            el.scanProgressBar.style.width = '30%';
+            el.scanCountText.textContent = '0 files scanned';
+
+            try {
+                const includeSubfolders = el.recursiveCheckbox.checked;
+
+                if (state.mode === 'demo') {
+                    // Brief delay so progress indicator feels responsive
+                    await new Promise(resolve => setTimeout(resolve, 350));
+                    state.currentFolderId = 'demo-shared-workspace';
+                    state.currentFolderName = 'Shared Workspace';
+                    state.allScannedFiles = includeSubfolders
+                        ? [...state.demoFilesStore]
+                        : state.demoFilesStore.filter(f => f.folderPath === 'Shared Workspace');
+                    el.scanCountText.textContent = `${state.allScannedFiles.length} files scanned`;
+                } else {
+                    const folderMeta = await fetchFolderMetadata(folderId);
+                    state.currentFolderId = folderMeta.id;
+                    state.currentFolderName = folderMeta.name;
+                    el.scanProgressBar.style.width = '60%';
+                    state.allScannedFiles = await listDriveFolderFiles(folderMeta.id, folderMeta.name, includeSubfolders);
+                }
+
+                el.scanProgressBar.style.width = '100%';
+                el.activeFolderBadge.textContent = `Folder: ${state.currentFolderName}`;
+                el.activeFolderBadge.classList.remove('hidden');
+
+                computeDuplicateGroups();
+                renderResults();
+                el.resultsSection.classList.remove('hidden');
+
+                if (state.duplicateGroups.length > 0) {
+                    showToast(`Found ${state.duplicateGroups.length} duplicate filename group(s).`, 'success');
+                } else {
+                    showToast('Scan complete — no duplicate filenames found!', 'success');
+                }
+            } catch (err) {
+                showToast(err.message || 'Failed to scan folder.', 'error');
+            } finally {
+                state.isScanning = false;
+                el.scanBtn.disabled = false;
+                setTimeout(() => {
+                    el.scanProgressContainer.classList.add('hidden');
+                }, 400);
+            }
+        }
+
+        /**
+         * Groups scanned files by normalized filename and keeps only groups with 2+ files.
+         */
+        function computeDuplicateGroups() {
+            const ignoreCase = el.caseInsensitiveCheckbox.checked;
+            const matchCopySuffix = el.matchCopySuffixCheckbox.checked;
+            const map = new Map();
+
+            for (const file of state.allScannedFiles) {
+                const normalizedName = normalizeDuplicateName(file.name, matchCopySuffix);
+                const key = ignoreCase ? normalizedName.toLowerCase() : normalizedName;
+                if (!map.has(key)) {
+                    map.set(key, []);
+                }
+                map.get(key).push(file);
+            }
+
+            const groups = [];
+            for (const [key, files] of map.entries()) {
+                if (files.length > 1) {
+                    // Sort newest modified first within each group
+                    files.sort((a, b) => new Date(b.modifiedTime) - new Date(a.modifiedTime));
+                    // Prefer the base filename (without "(1)") for the group header if present
+                    const originalFile = files.find(f => !hasCopyOneSuffix(f.name));
+                    const displayName = originalFile
+                        ? originalFile.name
+                        : normalizeDuplicateName(files[0].name, matchCopySuffix);
+
+                    groups.push({
+                        key,
+                        displayName,
+                        files
+                    });
+                }
+            }
+
+            // Sort groups by number of duplicates descending, then alphabetically
+            groups.sort((a, b) => b.files.length - a.files.length || a.displayName.localeCompare(b.displayName));
+            state.duplicateGroups = groups;
+        }
+
+        // =========================================================================
+        // 7. Rendering & Selection Logic
+        // =========================================================================
+
+        /**
+         * Renders the summary cards and list of duplicate filename groups.
+         */
+        function renderResults() {
+            const totalFiles = state.allScannedFiles.length;
+            const totalGroups = state.duplicateGroups.length;
+            const redundantCount = state.duplicateGroups.reduce((sum, g) => sum + (g.files.length - 1), 0);
+
+            el.statTotalFiles.textContent = totalFiles.toLocaleString();
+            el.statDuplicateGroups.textContent = totalGroups.toLocaleString();
+            el.statRedundantFiles.textContent = redundantCount.toLocaleString();
+
+            updateSelectionStats();
+
+            if (totalGroups === 0) {
+                el.actionToolbar.classList.add('hidden');
+                el.duplicateGroupsList.innerHTML = '';
+                el.noDuplicatesState.classList.remove('hidden');
+                return;
+            }
+
+            el.actionToolbar.classList.remove('hidden');
+            el.noDuplicatesState.classList.add('hidden');
+
+            const filter = state.filterText.trim().toLowerCase();
+            const visibleGroups = filter
+                ? state.duplicateGroups.filter(g =>
+                    g.displayName.toLowerCase().includes(filter) ||
+                    g.files.some(f => f.name.toLowerCase().includes(filter) || (f.folderPath || '').toLowerCase().includes(filter))
+                )
+                : state.duplicateGroups;
+
+            if (visibleGroups.length === 0) {
+                el.duplicateGroupsList.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                        No duplicate groups match "${escapeHtml(state.filterText)}".
+                    </div>
+                `;
+                return;
+            }
+
+            el.duplicateGroupsList.innerHTML = visibleGroups.map(group => {
+                const groupSize = group.files.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+                const rowsHtml = group.files.map((file, idx) => {
+                    const isChecked = state.selectedFileIds.has(file.id);
+                    const ownerName = (file.owners && file.owners[0] && file.owners[0].displayName) ? file.owners[0].displayName : 'Unknown';
+                    const isNewest = idx === 0;
+                    const isCopyOne = el.matchCopySuffixCheckbox.checked && hasCopyOneSuffix(file.name);
+                    const openLinkHtml = state.mode === 'google'
+                        ? `<a href="${escapeHtml(file.webViewLink)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-xs font-medium text-blue-600 hover:underline shrink-0">Open in Drive</a>`
+                        : `<span class="text-xs text-slate-400 shrink-0">Demo file</span>`;
+
+                    return `
+                        <label class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-100 cursor-pointer transition-colors ${isChecked ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-slate-50'}">
+                            <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                                <input
+                                    type="checkbox"
+                                    data-file-id="${escapeHtml(file.id)}"
+                                    class="file-checkbox mt-1 sm:mt-0 w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 shrink-0"
+                                    ${isChecked ? 'checked' : ''}
+                                />
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="text-sm font-medium text-slate-900 truncate">${escapeHtml(file.name)}</span>
+                                        ${isNewest ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700">Newest</span>' : ''}
+                                        ${isCopyOne ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-700">(1) copy</span>' : ''}
+                                    </div>
+                                    <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                        <span class="truncate max-w-xs" title="${escapeHtml(file.folderPath)}">${escapeHtml(file.folderPath)}</span>
+                                        <span>&bull;</span>
+                                        <span>${formatBytes(file.size)}</span>
+                                        <span>&bull;</span>
+                                        <span>Modified ${formatDate(file.modifiedTime)}</span>
+                                        <span>&bull;</span>
+                                        <span>Owner: ${escapeHtml(ownerName)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3 pl-7 sm:pl-0 shrink-0">
+                                ${openLinkHtml}
+                            </div>
+                        </label>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-5 py-3.5 bg-slate-50/80 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                ${getFileTypeBadge(group.files[0].mimeType)}
+                                <div class="min-w-0">
+                                    <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(group.displayName)}</h3>
+                                    <p class="text-xs text-slate-500">${group.files.length} copies &bull; ${formatBytes(groupSize)} total</p>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 shrink-0">
+                                ${group.files.length}x
+                            </span>
+                        </div>
+                        <div>
+                            ${rowsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /**
+         * Updates the selected count, total selected size, and delete button state.
+         */
+        function updateSelectionStats() {
+            const selectedCount = state.selectedFileIds.size;
+            let selectedBytes = 0;
+
+            for (const file of state.allScannedFiles) {
+                if (state.selectedFileIds.has(file.id)) {
+                    selectedBytes += Number(file.size) || 0;
+                }
+            }
+
+            el.statSelectedCount.textContent = selectedCount.toLocaleString();
+            el.statSelectedSize.textContent = `(${formatBytes(selectedBytes)})`;
+            el.deleteBtnCount.textContent = selectedCount.toLocaleString();
+            el.deleteSelectedBtn.disabled = selectedCount === 0;
+        }
+
+        /**
+         * Automatically selects redundant files in each duplicate group while keeping one copy
+         * according to the chosen strategy ('newest', 'oldest', or 'largest').
+         */
+        function applySmartSelection(strategy) {
+            state.selectedFileIds.clear();
+
+            for (const group of state.duplicateGroups) {
+                const sorted = [...group.files];
+                if (strategy === 'newest') {
+                    sorted.sort((a, b) => new Date(b.modifiedTime) - new Date(a.modifiedTime));
+                } else if (strategy === 'oldest') {
+                    sorted.sort((a, b) => new Date(a.modifiedTime) - new Date(b.modifiedTime));
+                } else if (strategy === 'largest') {
+                    sorted.sort((a, b) => (Number(b.size) || 0) - (Number(a.size) || 0));
+                }
+
+                // Keep sorted[0], select the rest for removal
+                for (let i = 1; i < sorted.length; i++) {
+                    state.selectedFileIds.add(sorted[i].id);
+                }
+            }
+
+            renderResults();
+        }
+
+        // =========================================================================
+        // 8. Safe Deletion Workflow
+        // =========================================================================
+
+        /**
+         * Opens the confirmation modal and checks if all copies of any group are selected.
+         */
+        function openDeleteModal() {
+            const count = state.selectedFileIds.size;
+            if (count === 0) return;
+
+            el.deleteModalSummary.textContent = `You are about to remove ${count} selected duplicate file${count === 1 ? '' : 's'}.`;
+
+            const hasAllCopiesSelected = state.duplicateGroups.some(group =>
+                group.files.every(file => state.selectedFileIds.has(file.id))
+            );
+            el.allCopiesWarning.classList.toggle('hidden', !hasAllCopiesSelected);
+
+            el.deleteProgressArea.classList.add('hidden');
+            el.deleteProgressBar.style.width = '0%';
+            el.cancelDeleteBtn.disabled = false;
+            el.confirmDeleteBtn.disabled = false;
+            el.deleteModal.classList.remove('hidden');
+        }
+
+        /**
+         * Executes deletion (Trash or Permanent Delete) for all selected files.
+         */
+        async function executeDeletion() {
+            if (state.isDeleting) return;
+
+            const idsToDelete = Array.from(state.selectedFileIds);
+            if (idsToDelete.length === 0) return;
+
+            const selectedMethodRadio = document.querySelector('input[name="deleteMethod"]:checked');
+            const deleteMethod = selectedMethodRadio ? selectedMethodRadio.value : 'trash';
+
+            state.isDeleting = true;
+            el.cancelDeleteBtn.disabled = true;
+            el.confirmDeleteBtn.disabled = true;
+            el.deleteProgressArea.classList.remove('hidden');
+            el.deleteProgressLabel.textContent = deleteMethod === 'trash' ? 'Moving files to Trash...' : 'Permanently deleting files...';
+
+            const deletedIds = new Set();
+            let failedCount = 0;
+
+            for (let i = 0; i < idsToDelete.length; i++) {
+                const fileId = idsToDelete[i];
+                try {
+                    if (state.mode === 'demo') {
+                        await new Promise(resolve => setTimeout(resolve, 120));
+                        state.demoFilesStore = state.demoFilesStore.filter(f => f.id !== fileId);
+                    } else if (deleteMethod === 'trash') {
+                        await driveApiFetch(
+                            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+                            {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ trashed: true })
+                            }
+                        );
+                    } else {
+                        await driveApiFetch(
+                            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`,
+                            { method: 'DELETE' }
+                        );
+                    }
+                    deletedIds.add(fileId);
+                } catch (err) {
+                    failedCount++;
+                    console.error(`Failed to remove file ${fileId}:`, err);
+                }
+
+                const done = i + 1;
+                el.deleteProgressCounter.textContent = `${done} / ${idsToDelete.length}`;
+                el.deleteProgressBar.style.width = `${Math.round((done / idsToDelete.length) * 100)}%`;
+            }
+
+            // Update local state to remove successfully deleted files
+            state.allScannedFiles = state.allScannedFiles.filter(f => !deletedIds.has(f.id));
+            state.selectedFileIds.clear();
+            computeDuplicateGroups();
+            renderResults();
+
+            state.isDeleting = false;
+            el.deleteModal.classList.add('hidden');
+
+            if (failedCount === 0) {
+                const verb = deleteMethod === 'trash' ? 'moved to Trash' : 'permanently deleted';
+                showToast(`${deletedIds.size} file${deletedIds.size === 1 ? '' : 's'} ${verb}.`, 'success');
+            } else {
+                showToast(`Removed ${deletedIds.size} file(s), but ${failedCount} could not be removed (check permissions).`, 'warning');
+            }
+        }
+
+        // =========================================================================
+        // 9. Disconnect / Reset & Initialization
+        // =========================================================================
+
+        /**
+         * Resets the app back to the initial disconnected state.
+         */
+        function disconnect() {
+            if (state.mode === 'google' && state.accessToken && typeof google !== 'undefined' && google.accounts && google.accounts.oauth2) {
+                try {
+                    google.accounts.oauth2.revoke(state.accessToken, () => {});
+                } catch {
+                    // Ignore revoke errors
+                }
+            }
+
+            state.mode = 'disconnected';
+            state.accessToken = null;
+            state.userEmail = '';
+            state.currentFolderId = '';
+            state.currentFolderName = '';
+            state.allScannedFiles = [];
+            state.duplicateGroups = [];
+            state.selectedFileIds.clear();
+            state.filterText = '';
+
+            el.connectionSection.classList.remove('hidden');
+            el.scannerSection.classList.add('hidden');
+            el.resultsSection.classList.add('hidden');
+            el.modeBadge.classList.add('hidden');
+            el.modeBadge.classList.remove('inline-flex');
+            el.authStatusPill.classList.add('hidden');
+            el.authStatusPill.classList.remove('inline-flex');
+            el.disconnectBtn.classList.add('hidden');
+            el.activeFolderBadge.classList.add('hidden');
+            el.folderInput.value = '';
+            el.filterResultsInput.value = '';
+
+            showToast('Disconnected.', 'info');
+        }
+
+        /**
+         * Wires up all DOM event listeners and restores saved Client ID.
+         */
+        function init() {
+            // Display current origin in Setup Guide
+            if (window.location.origin && window.location.origin !== 'null') {
+                el.currentOriginCode.textContent = window.location.origin;
+            }
+
+            // Restore saved Google OAuth Client ID if available
+            try {
+                const savedClientId = localStorage.getItem(STORAGE_CLIENT_ID_KEY);
+                if (savedClientId) {
+                    el.clientIdInput.value = savedClientId;
+                }
+            } catch {
+                // Ignore storage access errors
+            }
+
+            // Connection controls
+            el.connectGoogleBtn.addEventListener('click', connectGoogleDrive);
+            el.startDemoBtn.addEventListener('click', startDemoMode);
+            el.disconnectBtn.addEventListener('click', disconnect);
+
+            // Folder scanning
+            el.scanBtn.addEventListener('click', handleScanFolder);
+            el.folderInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') handleScanFolder();
+            });
+
+            // Re-compute duplicates immediately when case sensitivity or "(1)" matching toggles
+            const recomputeOnToggle = () => {
+                if (state.allScannedFiles.length > 0) {
+                    state.selectedFileIds.clear();
+                    computeDuplicateGroups();
+                    renderResults();
+                }
+            };
+            el.caseInsensitiveCheckbox.addEventListener('change', recomputeOnToggle);
+            el.matchCopySuffixCheckbox.addEventListener('change', recomputeOnToggle);
+
+            // Smart selection buttons
+            el.selectKeepNewestBtn.addEventListener('click', () => applySmartSelection('newest'));
+            el.selectKeepOldestBtn.addEventListener('click', () => applySmartSelection('oldest'));
+            el.selectKeepLargestBtn.addEventListener('click', () => applySmartSelection('largest'));
+            el.clearSelectionBtn.addEventListener('click', () => {
+                state.selectedFileIds.clear();
+                renderResults();
+            });
+
+            // Filter input
+            el.filterResultsInput.addEventListener('input', (e) => {
+                state.filterText = e.target.value;
+                renderResults();
+            });
+
+            // Delegated checkbox handling inside duplicate list
+            el.duplicateGroupsList.addEventListener('change', (e) => {
+                if (e.target.classList.contains('file-checkbox')) {
+                    const fileId = e.target.getAttribute('data-file-id');
+                    if (e.target.checked) {
+                        state.selectedFileIds.add(fileId);
+                    } else {
+                        state.selectedFileIds.delete(fileId);
+                    }
+                    // Highlight row immediately without full re-render
+                    const rowLabel = e.target.closest('label');
+                    if (rowLabel) {
+                        rowLabel.classList.toggle('bg-rose-50/70', e.target.checked);
+                        rowLabel.classList.toggle('hover:bg-rose-50', e.target.checked);
+                        rowLabel.classList.toggle('hover:bg-slate-50', !e.target.checked);
+                    }
+                    updateSelectionStats();
+                }
+            });
+
+            // Delete modal controls
+            el.deleteSelectedBtn.addEventListener('click', openDeleteModal);
+            el.cancelDeleteBtn.addEventListener('click', () => {
+                if (!state.isDeleting) el.deleteModal.classList.add('hidden');
+            });
+            el.confirmDeleteBtn.addEventListener('click', executeDeletion);
+
+            // Setup guide modal controls
+            const openGuide = () => el.guideModal.classList.remove('hidden');
+            const closeGuide = () => el.guideModal.classList.add('hidden');
+            el.openGuideBtn.addEventListener('click', openGuide);
+            el.inlineGuideLink.addEventListener('click', openGuide);
+            el.closeGuideBtn.addEventListener('click', closeGuide);
+            el.doneGuideBtn.addEventListener('click', closeGuide);
+
+            // Close modals when clicking backdrop
+            el.guideModal.addEventListener('click', (e) => {
+                if (e.target === el.guideModal) closeGuide();
+            });
+            el.deleteModal.addEventListener('click', (e) => {
+                if (e.target === el.deleteModal && !state.isDeleting) {
+                    el.deleteModal.classList.add('hidden');
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
